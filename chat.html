@@ -1,0 +1,316 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мой чат</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+
+<body class="bg-light">
+
+<div class="container mt-5">
+    <div class="card shadow p-4 mx-auto" style="max-width: 700px;">
+
+        <h2 class="text-center mb-3">Мой чат</h2>
+
+        <div id="notification"></div>
+
+        <h5>Сообщения</h5>
+
+        <div class="mb-3">
+            <label class="form-label">Фильтр по дате отправки:</label>
+            <div class="row">
+                <div class="col">
+                    <input type="date" id="dateFrom" class="form-control">
+                </div>
+                <div class="col">
+                    <input type="date" id="dateTo" class="form-control">
+                </div>
+            </div>
+            <button class="btn btn-secondary mt-2" onclick="filterMessages()">
+                Фильтровать
+            </button>
+            <button class="btn btn-outline-secondary mt-2" onclick="resetFilter()">
+                Сбросить
+            </button>
+        </div>
+
+        <div id="messages" class="border rounded p-3 mb-3"></div>
+
+        <form id="messageForm">
+            <input
+                type="text"
+                id="messageInput"
+                class="form-control mb-2"
+                placeholder="Введите сообщение..."
+                required
+            >
+
+            <button class="btn btn-primary w-100" type="submit">
+                Отправить
+            </button>
+        </form>
+
+        <hr>
+
+        <h5 class="mt-2">Архив удалённых сообщений</h5>
+
+        <div id="archive" class="border rounded p-3"></div>
+
+        <button class="btn btn-outline-danger mt-3" onclick="logout()">
+            Выйти из чата
+        </button>
+
+    </div>
+</div>
+
+<script>
+const username = sessionStorage.getItem("username");
+
+if (!username) {
+    window.location.href = "register.html";
+}
+
+let messages = JSON.parse(localStorage.getItem("messages")) || [];
+let archive = JSON.parse(localStorage.getItem("archive")) || [];
+
+let filtered = false;
+
+function saveData() {
+    localStorage.setItem("messages", JSON.stringify(messages));
+    localStorage.setItem("archive", JSON.stringify(archive));
+}
+
+function notify(text) {
+    const notification = document.getElementById("notification");
+
+    notification.innerHTML = "";
+
+    const alert = document.createElement("div");
+    alert.className = "alert alert-success";
+    alert.textContent = text;
+
+    notification.appendChild(alert);
+
+    setTimeout(() => {
+        alert.remove();
+    }, 3000);
+}
+
+function renderMessages(list = messages) {
+    const container = document.getElementById("messages");
+    container.innerHTML = "";
+
+    const ownMessages = list.filter(message =>
+        message.username === username
+    );
+
+    if (ownMessages.length === 0) {
+        container.textContent = "Сообщений пока нет.";
+        return;
+    }
+
+    ownMessages.forEach(message => {
+        const item = document.createElement("div");
+        item.className = "border rounded p-2 mb-2";
+
+        const author = document.createElement("strong");
+        author.textContent = message.username;
+
+        const text = document.createElement("p");
+        text.className = "mb-1";
+        text.textContent = message.text;
+
+        const date = document.createElement("small");
+        date.className = "text-muted";
+        date.textContent = new Date(message.date).toLocaleString("ru-RU");
+
+        item.append(author, text, date);
+
+        const buttons = document.createElement("div");
+        buttons.className = "mt-2";
+
+        const editButton = document.createElement("button");
+        editButton.className = "btn btn-warning btn-sm me-2";
+        editButton.textContent = "Редактировать";
+        editButton.onclick = () => editMessage(message.id);
+
+        const deleteButton = document.createElement("button");
+        deleteButton.className = "btn btn-danger btn-sm";
+        deleteButton.textContent = "Удалить";
+        deleteButton.onclick = () => deleteMessage(message.id);
+
+        buttons.append(editButton, deleteButton);
+        item.appendChild(buttons);
+
+        container.appendChild(item);
+    });
+}
+
+document.getElementById("messageForm").addEventListener("submit", function(e) {
+    e.preventDefault();
+
+    const input = document.getElementById("messageInput");
+    const text = input.value.trim();
+
+    if (!text) return;
+
+    messages.push({
+        id: Date.now() + Math.random(),
+        username: username,
+        text: text,
+        date: new Date().toISOString()
+    });
+
+    saveData();
+
+    input.value = "";
+    filtered = false;
+
+    renderMessages();
+    notify("Сообщение успешно отправлено!");
+});
+
+function editMessage(id) {
+    const message = messages.find(m => m.id === id);
+
+    if (!message || message.username !== username) return;
+
+    const newText = prompt("Введите новое сообщение:", message.text);
+
+    if (newText === null || !newText.trim()) return;
+
+    message.text = newText.trim();
+
+    saveData();
+    renderMessages();
+
+    notify("Сообщение успешно отредактировано!");
+}
+
+function deleteMessage(id) {
+    const message = messages.find(m => m.id === id);
+
+    if (!message || message.username !== username) return;
+
+    if (!confirm("Вы действительно хотите удалить сообщение?")) {
+        return;
+    }
+
+    archive.push({
+        ...message,
+        deletedAt: new Date().toISOString()
+    });
+
+    messages = messages.filter(m => m.id !== id);
+
+    saveData();
+    renderMessages();
+    renderArchive();
+
+    notify("Сообщение успешно удалено и отправлено в архив!");
+}
+
+function renderArchive() {
+    const container = document.getElementById("archive");
+    container.innerHTML = "";
+
+    const ownArchive = archive.filter(message =>
+        message.username === username
+    );
+
+    if (ownArchive.length === 0) {
+        container.textContent = "Архив пуст.";
+        return;
+    }
+
+    ownArchive.forEach(message => {
+        const item = document.createElement("div");
+        item.className = "border rounded p-2 mb-2";
+
+        const text = document.createElement("p");
+        text.textContent = message.text;
+
+        const date = document.createElement("small");
+        date.className = "text-muted";
+        date.textContent = "Удалено: " +
+            new Date(message.deletedAt).toLocaleString("ru-RU");
+
+        const button = document.createElement("button");
+        button.className = "btn btn-success btn-sm d-block mt-2";
+        button.textContent = "Восстановить";
+
+        button.onclick = () => restoreMessage(message.id);
+
+        item.append(text, date, button);
+        container.appendChild(item);
+    });
+}
+
+function restoreMessage(id) {
+    const message = archive.find(m => m.id === id);
+
+    if (!message || message.username !== username) return;
+
+    const restored = { ...message };
+
+    delete restored.deletedAt;
+
+    messages.push(restored);
+
+    archive = archive.filter(m => m.id !== id);
+
+    saveData();
+    renderMessages();
+    renderArchive();
+
+    notify("Сообщение успешно восстановлено!");
+}
+
+function filterMessages() {
+    const from = document.getElementById("dateFrom").value;
+    const to = document.getElementById("dateTo").value;
+
+    if (from && to && from > to) {
+        notify("Начальная дата не может быть позже конечной!");
+        return;
+    }
+
+    filtered = true;
+
+    const result = messages.filter(message => {
+        const date = message.date.slice(0, 10);
+
+        if (from && date < from) return false;
+        if (to && date > to) return false;
+
+        return true;
+    });
+
+    renderMessages(result);
+}
+
+function resetFilter() {
+    document.getElementById("dateFrom").value = "";
+    document.getElementById("dateTo").value = "";
+
+    filtered = false;
+
+    renderMessages();
+}
+
+function logout() {
+    sessionStorage.removeItem("username");
+    window.location.href = "register.html";
+}
+
+renderMessages();
+renderArchive();
+
+</script>
+
+</body>
+</html>
